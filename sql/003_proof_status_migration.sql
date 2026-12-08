@@ -1,0 +1,3 @@
+-- B-03 Migration: Extend proof_status enum with PENDING_APPROVAL and SUPERSEDED
+ALTER TYPE proof_status ADD VALUE IF NOT EXISTS 'PENDING_APPROVAL';
+ALTER TYPE proof_status ADD VALUE IF NOT EXISTS 'SUPERSEDED';
