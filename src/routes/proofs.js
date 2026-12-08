@@ -1,147 +1,181 @@
 import { Router } from "express";
 import multer from "multer";
-import { assertOrderOwnership, requireAuth, requireRole } from "../middleware/auth.js";
-import { requireSupabaseAdmin } from "../db/supabase.js";
-import {
-  BUCKETS,
-  MAX_UPLOAD_BYTES,
-  uploadBufferToBucket,
-  validateArtworkFile,
-} from "../services/storageService.js";
+import { requireAdminPermission, requireAuth, requireRole } from "../middleware/auth.js";
 import {
   approveProofVersion,
-  createProofVersion,
+  createProofRevision,
   getGatedProductionDownloadUrls,
   listOrderProofs,
+  reopenApprovedProof,
   requestProofChanges,
 } from "../services/proofService.js";
+import { MAX_UPLOAD_BYTES } from "../services/storageService.js";
 
-const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_BYTES },
 });
 
-// GET /api/proofs/:orderId — List versioned proofs & audit logs (Customer own order or Admin)
-router.get("/:orderId", requireAuth, async (req, res, next) => {
+const router = Router();
+
+// GET /api/proofs/orders/:orderId
+router.get("/orders/:orderId", requireAuth, async (req, res, next) => {
   try {
     const result = await listOrderProofs(req.params.orderId, req.user);
-    res.json(result);
+    return res.json(result);
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
-// POST /api/proofs/:orderId/artwork — Upload finished artwork (PDF/SVG/AI/PNG) to customer-uploads
+// POST /api/proofs/orders/:orderId — Admin/Designer creates proof revision
 router.post(
-  "/:orderId/artwork",
+  "/orders/:orderId",
   requireAuth,
-  requireRole("customer", "administrator"),
+  requireAdminPermission("designer"),
   upload.single("file"),
   async (req, res, next) => {
     try {
-      const admin = requireSupabaseAdmin();
-      const { data: order } = await admin
-        .from("orders")
-        .select("*")
-        .eq("id", req.params.orderId)
-        .maybeSingle();
-
-      assertOrderOwnership(order, req.user);
-      const format = validateArtworkFile(req.file);
-
-      const storagePath = `${order.customer_id}/${order.id}/${Date.now()}_${req.file.originalname}`;
-      const uploadedPath = await uploadBufferToBucket({
-        bucket: BUCKETS.UPLOADS,
-        path: storagePath,
-        buffer: req.file.buffer,
-        contentType: req.file.mimetype,
+      const created = await createProofRevision({
+        orderId: req.params.orderId,
+        orderItemId: req.body?.orderItemId || null,
+        previewFilePath: req.body?.previewFilePath || null,
+        editorDocument: req.body?.editorDocument || null,
+        notes: req.body?.notes || req.body?.note || "",
+        file: req.file || null,
+        actor: req.user,
       });
-
-      return res.status(201).json({
-        orderId: order.id,
-        format,
-        fileName: req.file.originalname,
-        sizeBytes: req.file.size,
-        storagePath: uploadedPath,
-      });
+      return res.status(201).json({ proof: created });
     } catch (err) {
       return next(err);
     }
   }
 );
 
-// POST /api/proofs/:orderId/versions — Admin creates/uploads v1, v2... proof version
+// POST /api/proofs/:versionId/approve (and /api/customer/proofs/:versionId/approve)
 router.post(
-  "/:orderId/versions",
-  requireAuth,
-  requireRole("administrator"),
-  upload.single("file"),
-  async (req, res, next) => {
-    try {
-      const created = await createProofVersion({
-        orderId: req.params.orderId,
-        actor: req.user,
-        note: req.body?.note,
-        file: req.file || null,
-      });
-      res.status(201).json({ proof: created });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
-// POST /api/proofs/:orderId/versions/:version/approve — Customer approves proof & unlocks production
-router.post(
-  "/:orderId/versions/:version/approve",
+  "/:versionId/approve",
   requireAuth,
   requireRole("customer", "administrator"),
   async (req, res, next) => {
     try {
       const result = await approveProofVersion({
-        orderId: req.params.orderId,
-        version: req.params.version,
+        designVersionId: req.params.versionId,
+        orderItemId: req.body?.orderItemId || null,
+        customerId: req.user.id,
+        comment: req.body?.comment || "",
         actor: req.user,
       });
-      res.json(result);
+      return res.json(result);
     } catch (err) {
-      next(err);
+      return next(err);
     }
   }
 );
 
-// POST /api/proofs/:orderId/versions/:version/request-changes — Customer requests revisions
+// POST /api/proofs/:versionId/request-changes (and /api/customer/proofs/:versionId/request-changes)
 router.post(
-  "/:orderId/versions/:version/request-changes",
+  "/:versionId/request-changes",
   requireAuth,
   requireRole("customer", "administrator"),
   async (req, res, next) => {
     try {
       const result = await requestProofChanges({
-        orderId: req.params.orderId,
-        version: req.params.version,
+        designVersionId: req.params.versionId,
+        orderItemId: req.body?.orderItemId || null,
+        customerId: req.user.id,
+        comment: req.body?.comment || req.body?.changeRequest || "",
+        attachmentAssetId: req.body?.attachmentAssetId || null,
         actor: req.user,
-        changeRequest: req.body?.changeRequest,
       });
-      res.json(result);
+      return res.json(result);
     } catch (err) {
-      next(err);
+      return next(err);
     }
   }
 );
 
-// GET /api/proofs/:orderId/production-files — Admin-only gated signed URLs (403 if not approved)
+// GET /api/proofs/:orderId/production-files — Gated production files
 router.get(
   "/:orderId/production-files",
   requireAuth,
-  requireRole("administrator"),
+  requireAdminPermission("production_operator"),
   async (req, res, next) => {
     try {
-      const result = await getGatedProductionDownloadUrls(req.params.orderId);
-      res.json(result);
+      const result = await getGatedProductionDownloadUrls(req.params.orderId, req.user);
+      return res.json(result);
     } catch (err) {
-      next(err);
+      return next(err);
+    }
+  }
+);
+
+// GET /api/proofs/:orderId — Compatibility alias
+router.get("/:orderId", requireAuth, async (req, res, next) => {
+  try {
+    const result = await listOrderProofs(req.params.orderId, req.user);
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Admin proof management router (mounted at /api/admin and /api/v1/admin)
+export const adminProofsRouter = Router();
+adminProofsRouter.use(requireAuth);
+
+// POST /api/admin/orders/:orderId/proofs
+adminProofsRouter.post(
+  "/orders/:orderId/proofs",
+  requireAdminPermission("designer"),
+  upload.single("file"),
+  async (req, res, next) => {
+    try {
+      const created = await createProofRevision({
+        orderId: req.params.orderId,
+        orderItemId: req.body?.orderItemId || null,
+        previewFilePath: req.body?.previewFilePath || null,
+        editorDocument: req.body?.editorDocument || null,
+        notes: req.body?.notes || req.body?.note || "",
+        file: req.file || null,
+        actor: req.user,
+      });
+      return res.status(201).json({ proof: created });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// POST /api/admin/order-items/:itemId/reopen-proof
+adminProofsRouter.post(
+  "/order-items/:itemId/reopen-proof",
+  requireAdminPermission("designer"),
+  async (req, res, next) => {
+    try {
+      const result = await reopenApprovedProof({
+        orderItemId: req.params.itemId,
+        orderId: req.body?.orderId || null,
+        reason: req.body?.reason || "",
+        actor: req.user,
+      });
+      return res.json(result);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// GET /api/admin/orders/:orderId/production-files
+adminProofsRouter.get(
+  "/orders/:orderId/production-files",
+  requireAdminPermission("production_operator"),
+  async (req, res, next) => {
+    try {
+      const result = await getGatedProductionDownloadUrls(req.params.orderId, req.user);
+      return res.json(result);
+    } catch (err) {
+      return next(err);
     }
   }
 );

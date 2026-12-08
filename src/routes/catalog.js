@@ -1,9 +1,16 @@
 import { Router } from "express";
-import { getAllDivisions, getDivisionById, getGalleryItems } from "../services/catalogService.js";
+import {
+  getAllDivisions,
+  getDivisionById,
+  getGalleryItems,
+  getProductBySlug,
+  listProducts,
+} from "../services/catalogService.js";
+import { validateProductConfiguration } from "../services/productConfigEngine.js";
 
 const router = Router();
 
-// GET /api/catalog/divisions
+// GET /api/catalog/divisions (and /api/v1/public/divisions)
 router.get("/divisions", async (req, res, next) => {
   try {
     const divisions = await getAllDivisions();
@@ -21,6 +28,61 @@ router.get("/divisions/:id", async (req, res, next) => {
       return res.status(404).json({ error: "Not Found", message: "Division not found." });
     }
     return res.json({ division });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/catalog/products?division=
+router.get("/products", async (req, res, next) => {
+  try {
+    const products = await listProducts({
+      divisionSlug: req.query.division || req.query.divisionSlug || null,
+    });
+    res.json({ products });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/catalog/products/:slug
+router.get("/products/:slug", async (req, res, next) => {
+  try {
+    const product = await getProductBySlug(req.params.slug);
+    if (!product) {
+      return res.status(404).json({ error: "Not Found", message: "Product not found." });
+    }
+    return res.json({ product });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/catalog/products/:slug/validate-config
+router.post("/products/:slug/validate-config", async (req, res, next) => {
+  try {
+    const product = await getProductBySlug(req.params.slug);
+    if (!product) {
+      return res.status(404).json({ error: "Not Found", message: "Product not found." });
+    }
+
+    const submitted = req.body?.configuration || req.body || {};
+    const result = validateProductConfiguration(product, submitted);
+
+    if (!result.valid) {
+      return res.status(400).json({
+        error: "Validation Error",
+        message: "Submitted product configuration is invalid.",
+        errors: result.errors,
+      });
+    }
+
+    return res.json({
+      valid: true,
+      productSlug: product.slug,
+      validatedConfig: result.validatedConfig,
+      printSpecification: result.printSpecification,
+    });
   } catch (err) {
     return next(err);
   }

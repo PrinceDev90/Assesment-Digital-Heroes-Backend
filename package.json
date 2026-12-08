@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "worker": "node src/workers/index.js",
+    "verify:prod": "node scripts/verify_production_readiness.js",
+    "test": "node scripts/verify_production_readiness.js"
   },
   "keywords": [],
   "type": "module",
@@ -19,6 +21,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "pdfkit": "^0.21.0",
-    "stripe": "^23.2.0"
+    "stripe": "^23.2.0",
+    "zod": "^4.6.7"
   }
 }
