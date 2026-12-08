@@ -7,6 +7,7 @@ import {
   listProducts,
 } from "../services/catalogService.js";
 import { validateProductConfiguration } from "../services/productConfigEngine.js";
+import { getActivePricingRule } from "../services/pricingService.js";
 
 const router = Router();
 
@@ -39,7 +40,13 @@ router.get("/products", async (req, res, next) => {
     const products = await listProducts({
       divisionSlug: req.query.division || req.query.divisionSlug || null,
     });
-    res.json({ products });
+    const enriched = await Promise.all(
+      products.map(async (p) => ({
+        ...p,
+        active_pricing_rule: await getActivePricingRule(p),
+      }))
+    );
+    res.json({ products: enriched });
   } catch (err) {
     next(err);
   }
@@ -52,7 +59,8 @@ router.get("/products/:slug", async (req, res, next) => {
     if (!product) {
       return res.status(404).json({ error: "Not Found", message: "Product not found." });
     }
-    return res.json({ product });
+    const active_pricing_rule = await getActivePricingRule(product);
+    return res.json({ product: { ...product, active_pricing_rule } });
   } catch (err) {
     return next(err);
   }

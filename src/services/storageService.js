@@ -10,6 +10,7 @@ export const BUCKETS = Object.freeze({
 });
 
 export const PRIVATE_BUCKETS = new Set(Object.values(BUCKETS));
+const verifiedBuckets = new Set();
 
 export const ALLOWED_ARTWORK_EXTENSIONS = [".pdf", ".svg", ".ai", ".png", ".csv"];
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -225,20 +226,49 @@ export function validateArtworkFile(file) {
   return format;
 }
 
+async function ensurePrivateBucketExists(admin, bucket) {
+  if (verifiedBuckets.has(bucket)) return;
+  const { error } = await admin.storage.createBucket(bucket, {
+    public: false,
+    fileSizeLimit: MAX_UPLOAD_BYTES,
+  });
+  if (error && !String(error.message || "").toLowerCase().includes("already exists")) {
+    throw error;
+  }
+  verifiedBuckets.add(bucket);
+}
+
 /**
  * Upload an in-memory Buffer to a private Supabase Storage bucket.
+ * Auto-provisions the private bucket if it does not exist yet in Supabase Storage.
  */
 export async function uploadBufferToBucket({ bucket, path: objectPath, buffer, contentType }) {
   assertPrivateBucket(bucket);
   assertSafeStoragePath(objectPath);
 
   const admin = requireSupabaseAdmin();
-  const { data, error } = await admin.storage
+  let { data, error } = await admin.storage
     .from(bucket)
     .upload(objectPath, buffer, {
       contentType: contentType || "application/octet-stream",
       upsert: true,
     });
+
+  if (error && String(error.message || "").toLowerCase().includes("not found")) {
+    try {
+      await ensurePrivateBucketExists(admin, bucket);
+      const retry = await admin.storage
+        .from(bucket)
+        .upload(objectPath, buffer, {
+          contentType: contentType || "application/octet-stream",
+          upsert: true,
+        });
+      data = retry.data;
+      error = retry.error;
+    } catch (createErr) {
+      error = createErr;
+    }
+  }
 
   if (error) {
     const err = new Error(
@@ -248,6 +278,7 @@ export async function uploadBufferToBucket({ bucket, path: objectPath, buffer, c
     throw err;
   }
 
+  verifiedBuckets.add(bucket);
   return data?.path || objectPath;
 }
 

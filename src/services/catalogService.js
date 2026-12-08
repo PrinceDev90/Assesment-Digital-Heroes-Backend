@@ -15,9 +15,150 @@ const gallerySeed = JSON.parse(
 );
 
 const inMemoryProducts = structuredClone(DEFAULT_PRODUCTS_SEED);
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 5 * 60_000;
 let divisionsCache = { data: null, expiresAt: 0 };
 let productsCache = { data: null, expiresAt: 0 };
+let seedInFlight = null;
+let catalogSeedAttempted = false;
+
+const DIVISION_PRICING_DEFAULTS = {
+  "labels-stickers": { ratePerSqCm: 0.0055, setupFee: 8 },
+  "race-event-numbers": { ratePerSqCm: 0.0042, setupFee: 12 },
+  "mtb-boards": { ratePerSqCm: 0.0068, setupFee: 15 },
+  stamps: { ratePerSqCm: 0.014, setupFee: 10 },
+  trophies: { ratePerSqCm: 0.018, setupFee: 20 },
+  "laser-cut-work": { ratePerSqCm: 0.0095, setupFee: 18 },
+};
+
+/**
+ * Idempotently seed `product_divisions`, `products`, `product_materials`,
+ * `product_options`, `product_templates`, and v1 `pricing_rules` into Supabase
+ * when the `products` table is empty so orders/designs/payments persist to DB.
+ */
+async function ensureCatalogSeededInDb() {
+  if (!supabaseAdmin || catalogSeedAttempted) return false;
+  if (seedInFlight) return seedInFlight;
+
+  seedInFlight = (async () => {
+    try {
+      const divPayload = divisionsSeed.map((d, idx) => ({
+        slug: d.id,
+        name: d.name,
+        short_code: d.shortCode || d.id.slice(0, 3).toUpperCase(),
+        tagline: d.tagline || "",
+        description: d.description || "",
+        display_order: idx + 1,
+        is_active: true,
+      }));
+
+      const { data: divRows, error: divErr } = await supabaseAdmin
+        .from("product_divisions")
+        .upsert(divPayload, { onConflict: "slug" })
+        .select("id, slug");
+
+      if (divErr || !Array.isArray(divRows) || divRows.length === 0) {
+        return false;
+      }
+
+      const divIdBySlug = new Map(divRows.map((r) => [r.slug, r.id]));
+
+      for (const seedProd of DEFAULT_PRODUCTS_SEED) {
+        const divisionUuid = divIdBySlug.get(seedProd.division_slug);
+        if (!divisionUuid) continue;
+
+        const { data: prodRow, error: prodErr } = await supabaseAdmin
+          .from("products")
+          .upsert(
+            {
+              division_id: divisionUuid,
+              slug: seedProd.slug,
+              name: seedProd.name,
+              description: seedProd.description || "",
+              configuration_schema: seedProd.configuration_schema || {},
+              print_specification: seedProd.print_specification || {},
+              is_active: seedProd.is_active !== false,
+            },
+            { onConflict: "slug" }
+          )
+          .select("id, slug")
+          .single();
+
+        if (prodErr || !prodRow?.id) continue;
+
+        if (Array.isArray(seedProd.materials) && seedProd.materials.length > 0) {
+          await supabaseAdmin.from("product_materials").upsert(
+            seedProd.materials.map((m) => ({
+              product_id: prodRow.id,
+              code: m.code,
+              name: m.name,
+              spec_note: m.spec_note || "",
+              rate_multiplier: Number(m.rate_multiplier ?? 1),
+              is_active: m.is_active !== false,
+            })),
+            { onConflict: "product_id,code" }
+          );
+        }
+
+        if (Array.isArray(seedProd.options) && seedProd.options.length > 0) {
+          await supabaseAdmin.from("product_options").upsert(
+            seedProd.options.map((o) => ({
+              product_id: prodRow.id,
+              option_type: o.option_type || "finish",
+              code: o.code,
+              name: o.name,
+              add_per_unit: Number(o.add_per_unit ?? 0),
+              is_active: o.is_active !== false,
+            })),
+            { onConflict: "product_id,option_type,code" }
+          );
+        }
+
+        if (Array.isArray(seedProd.templates) && seedProd.templates.length > 0) {
+          await supabaseAdmin.from("product_templates").upsert(
+            seedProd.templates.map((t) => ({
+              product_id: prodRow.id,
+              slug: t.slug,
+              name: t.name,
+              default_headline: t.default_headline || "",
+              default_subtext: t.default_subtext || "",
+              is_active: t.is_active !== false,
+            })),
+            { onConflict: "slug" }
+          );
+        }
+
+        const rateDefaults = DIVISION_PRICING_DEFAULTS[seedProd.division_slug] || {
+          ratePerSqCm: 0.008,
+          setupFee: 10,
+        };
+        await supabaseAdmin.from("pricing_rules").upsert(
+          {
+            product_id: prodRow.id,
+            version: 1,
+            currency: "GBP",
+            tax_rate: 0.2,
+            tax_label: "20% UK VAT",
+            setup_fee: rateDefaults.setupFee,
+            base_rate_per_sq_cm: rateDefaults.ratePerSqCm,
+            min_unit_price: 0.18,
+            is_active: true,
+          },
+          { onConflict: "product_id,version" }
+        );
+      }
+
+      catalogSeedAttempted = true;
+      return true;
+    } catch (err) {
+      console.warn("[catalog] Auto-seed skipped:", err.message);
+      return false;
+    } finally {
+      seedInFlight = null;
+    }
+  })();
+
+  return seedInFlight;
+}
 
 function invalidateCatalogCache() {
   divisionsCache = { data: null, expiresAt: 0 };
@@ -40,17 +181,6 @@ export async function getAllDivisions() {
     return divisionsCache.data;
   }
 
-  if (supabaseAdmin) {
-    const { data, error } = await supabaseAdmin
-      .from("product_divisions")
-      .select("*")
-      .eq("is_active", true)
-      .order("display_order", { ascending: true });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      divisionsCache = { data, expiresAt: now + CACHE_TTL_MS };
-      return data;
-    }
-  }
   divisionsCache = { data: divisionsSeed, expiresAt: now + CACHE_TTL_MS };
   return divisionsSeed;
 }
@@ -104,15 +234,25 @@ export async function listProducts({ divisionSlug = null, includeInactive = fals
   }
 
   if (supabaseAdmin) {
-    let query = supabaseAdmin
-      .from("products")
-      .select(
-        "*, product_divisions(slug, name), product_materials(*), product_options(*), product_templates(*)"
-      );
+    const selectClause =
+      "*, product_divisions(slug, name), product_materials(*), product_options(*), product_templates(*)";
+    let query = supabaseAdmin.from("products").select(selectClause);
     if (!includeInactive) {
       query = query.eq("is_active", true);
     }
-    const { data, error } = await query;
+    let { data, error } = await query;
+
+    if (!error && Array.isArray(data) && data.length === 0 && !catalogSeedAttempted) {
+      const seeded = await ensureCatalogSeededInDb();
+      if (seeded) {
+        let retryQuery = supabaseAdmin.from("products").select(selectClause);
+        if (!includeInactive) retryQuery = retryQuery.eq("is_active", true);
+        const retryRes = await retryQuery;
+        data = retryRes.data;
+        error = retryRes.error;
+      }
+    }
+
     if (!error && Array.isArray(data) && data.length > 0) {
       const normalized = data.map(normalizeDbProduct);
       if (!includeInactive) {

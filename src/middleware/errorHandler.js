@@ -22,7 +22,12 @@ export function errorHandler(err, req, res, next) {
       : err.message || "An unexpected error occurred.";
 
   const body = {
-    error: status >= 500 ? "Internal Server Error" : "Request Error",
+    error:
+      status === 503
+        ? "Service Unavailable"
+        : status >= 500
+          ? "Internal Server Error"
+          : "Request Error",
     code: err.code || (status >= 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR"),
     message: safeMessage,
   };

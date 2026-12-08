@@ -346,7 +346,7 @@ export async function listCustomerDesigns(customerId) {
   if (supabaseAdmin) {
     const { data, error } = await supabaseAdmin
       .from("designs")
-      .select("*, design_versions(*)")
+      .select("*, design_versions(*), products(id, slug, name, product_divisions(slug, name))")
       .eq("customer_id", customerId)
       .order("updated_at", { ascending: false });
 
@@ -354,6 +354,7 @@ export async function listCustomerDesigns(customerId) {
       for (const row of data) {
         results.push({
           ...row,
+          divisionId: row.products?.product_divisions?.slug || "",
           versions: (row.design_versions || []).sort((a, b) => a.version_number - b.version_number),
         });
       }

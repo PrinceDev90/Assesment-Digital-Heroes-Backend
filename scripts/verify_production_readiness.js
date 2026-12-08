@@ -13,7 +13,7 @@ import { createPricingRuleVersion } from "../src/services/pricingService.js";
 import {
   createCheckoutPaymentSession,
   getPaymentStatus,
-  processVerifiedStripeEvent,
+  processVerifiedCashfreeEvent,
 } from "../src/services/paymentService.js";
 import {
   approveProofVersion,
@@ -128,10 +128,12 @@ async function run() {
   const originalOrderTotal = order.grand_total;
 
   // Payment failure keeps PENDING_PAYMENT + retryEligible = true
-  await processVerifiedStripeEvent({
-    id: "evt_prod_fail_1",
-    type: "payment_intent.payment_failed",
-    data: { object: { id: "pi_f1", metadata: { order_id: order.id }, last_payment_error: { message: "Declined" } } },
+  await processVerifiedCashfreeEvent({
+    type: "PAYMENT_FAILED_WEBHOOK",
+    data: {
+      order: { order_id: "cf_fail_1", order_tags: { internal_order_id: order.id } },
+      payment: { cf_payment_id: "cf_pay_fail_1", payment_message: "Declined" },
+    },
   });
   const payStatFail = await getPaymentStatus({ paymentIdOrOrderId: order.id, customerId: custA.id });
   assert.equal(payStatFail.paymentStatus, PAYMENT_STATUS.FAILED);
@@ -139,17 +141,21 @@ async function run() {
   assert.equal(payStatFail.retryEligible, true);
 
   // Payment success + duplicate webhook replay idempotency
-  const payOk1 = await processVerifiedStripeEvent({
-    id: "evt_prod_ok_1",
-    type: "checkout.session.completed",
-    data: { object: { id: "cs_p1", payment_intent: "pi_p1", payment_status: "paid", metadata: { order_id: order.id } } },
+  const payOk1 = await processVerifiedCashfreeEvent({
+    type: "PAYMENT_SUCCESS_WEBHOOK",
+    data: {
+      order: { order_id: "cf_ok_1", order_tags: { internal_order_id: order.id } },
+      payment: { cf_payment_id: "cf_pay_ok_1", payment_status: "SUCCESS" },
+    },
   });
   assert.equal(payOk1.duplicate, false);
 
-  const payOkReplay = await processVerifiedStripeEvent({
-    id: "evt_prod_ok_1",
-    type: "checkout.session.completed",
-    data: { object: { id: "cs_p1", payment_intent: "pi_p1", payment_status: "paid", metadata: { order_id: order.id } } },
+  const payOkReplay = await processVerifiedCashfreeEvent({
+    type: "PAYMENT_SUCCESS_WEBHOOK",
+    data: {
+      order: { order_id: "cf_ok_1", order_tags: { internal_order_id: order.id } },
+      payment: { cf_payment_id: "cf_pay_ok_1", payment_status: "SUCCESS" },
+    },
   });
   assert.equal(payOkReplay.duplicate, true);
 

@@ -1,6 +1,27 @@
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 import { supabaseAdmin } from "../db/supabase.js";
+
+const AUTH_CACHE_TTL_MS = 60_000;
+const AUTH_CACHE_MAX_ENTRIES = 500;
+const authTokenCache = new Map();
+
+function hashAuthToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
+export function invalidateAuthCacheForUser(userId = null) {
+  if (!userId) {
+    authTokenCache.clear();
+    return;
+  }
+  for (const [key, entry] of authTokenCache.entries()) {
+    if (entry?.user?.id === userId) {
+      authTokenCache.delete(key);
+    }
+  }
+}
 
 export const APP_ROLES = Object.freeze(["visitor", "customer", "administrator"]);
 export const ADMIN_PERMISSION_GROUPS = Object.freeze([
@@ -61,7 +82,32 @@ export async function hydrateUserProfile(userId, authUser = null) {
       .eq("user_id", userId),
   ]);
 
-  const { role, adminPermissions } = normalizeUserRoles(roleRows);
+  let { role, adminPermissions } = normalizeUserRoles(roleRows);
+  const resolvedEmail = String(profile?.email || authUser?.email || "")
+    .trim()
+    .toLowerCase();
+
+  if (
+    role !== "administrator" &&
+    resolvedEmail &&
+    Array.isArray(env.adminEmails) &&
+    env.adminEmails.includes(resolvedEmail)
+  ) {
+    await supabaseAdmin
+      .from("user_roles")
+      .upsert(
+        {
+          user_id: userId,
+          role: "administrator",
+          admin_permission_group: "super_admin",
+        },
+        { onConflict: "user_id,role,admin_permission_group" }
+      )
+      .catch(() => null);
+    role = "administrator";
+    adminPermissions = ["super_admin"];
+  }
+
   const fullName =
     profile?.full_name ||
     authUser?.user_metadata?.full_name ||
@@ -70,7 +116,7 @@ export async function hydrateUserProfile(userId, authUser = null) {
 
   return {
     id: userId,
-    email: profile?.email || authUser?.email || "",
+    email: resolvedEmail,
     role,
     adminPermissions,
     fullName,
@@ -83,13 +129,31 @@ export async function hydrateUserProfile(userId, authUser = null) {
 }
 
 /**
- * Resolve a Bearer token via Supabase Auth (primary) or JWT_SECRET fallback (local/test).
+ * Resolve a Bearer token via Supabase Auth (primary, cached 60s) or JWT_SECRET fallback (local/test).
  */
 async function resolveTokenUser(token) {
+  const tokenKey = hashAuthToken(token);
+  const now = Date.now();
+  const cached = authTokenCache.get(tokenKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
+  }
+
   if (supabaseAdmin) {
     const { data, error } = await supabaseAdmin.auth.getUser(token);
     if (!error && data?.user) {
-      return hydrateUserProfile(data.user.id, data.user);
+      const hydrated = await hydrateUserProfile(data.user.id, data.user);
+      if (hydrated) {
+        if (authTokenCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+          const oldestKey = authTokenCache.keys().next().value;
+          if (oldestKey) authTokenCache.delete(oldestKey);
+        }
+        authTokenCache.set(tokenKey, {
+          user: hydrated,
+          expiresAt: now + AUTH_CACHE_TTL_MS,
+        });
+      }
+      return hydrated;
     }
   }
 

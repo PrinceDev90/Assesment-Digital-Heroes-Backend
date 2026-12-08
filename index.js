@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { env, isSupabaseConfigured, isStripeConfigured, warnIfIncompleteEnv } from "./src/config/env.js";
+import { env, isSupabaseConfigured, isCashfreeConfigured, warnIfIncompleteEnv } from "./src/config/env.js";
 import { requestLogger } from "./src/middleware/requestLogger.js";
 import { notFoundHandler, errorHandler } from "./src/middleware/errorHandler.js";
 import { createRateLimiter, securityHeaders } from "./src/middleware/rateLimit.js";
@@ -44,7 +44,7 @@ app.use(
 );
 app.use(requestLogger);
 
-// Raw body must be parsed before express.json() for Stripe webhook signature verification
+// Raw body must be parsed before express.json() for Cashfree webhook signature verification
 app.use("/api/webhooks", express.raw({ type: "application/json" }), webhookRoutes);
 app.use("/api/v1/webhooks", express.raw({ type: "application/json" }), webhookRoutes);
 
@@ -57,7 +57,7 @@ app.get("/health", (req, res) => {
     service: "digital-heroes-api",
     environment: env.nodeEnv,
     supabaseConfigured: isSupabaseConfigured,
-    stripeConfigured: isStripeConfigured,
+    cashfreeConfigured: isCashfreeConfigured,
     timestamp: new Date().toISOString(),
   });
 });

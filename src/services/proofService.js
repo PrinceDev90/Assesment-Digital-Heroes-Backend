@@ -114,6 +114,114 @@ function findVersionById(versionId) {
   return null;
 }
 
+async function findVersionRecord(designVersionId, actor) {
+  const mem = findVersionById(designVersionId);
+  if (mem) {
+    return { ...mem, isDb: false };
+  }
+
+  if (supabaseAdmin && designVersionId && !String(designVersionId).startsWith("dver-")) {
+    const { data: versionRow } = await supabaseAdmin
+      .from("design_versions")
+      .select("*")
+      .eq("id", designVersionId)
+      .maybeSingle();
+
+    if (versionRow) {
+      const [{ data: siblings }, { data: itemRows }] = await Promise.all([
+        supabaseAdmin
+          .from("design_versions")
+          .select("*")
+          .eq("design_id", versionRow.design_id)
+          .order("version_number", { ascending: true }),
+        supabaseAdmin
+          .from("order_items")
+          .select("id, order_id, design_id, approved_design_version_id")
+          .eq("design_id", versionRow.design_id),
+      ]);
+
+      const orderItem = Array.isArray(itemRows) ? itemRows[0] : null;
+      if (orderItem) {
+        return {
+          isDb: true,
+          designId: versionRow.design_id,
+          version: {
+            ...versionRow,
+            order_id: orderItem.order_id,
+            order_item_id: orderItem.id,
+          },
+          versions: (siblings || []).map((s) => ({
+            ...s,
+            order_id: orderItem.order_id,
+            order_item_id: orderItem.id,
+          })),
+        };
+      }
+    }
+  }
+
+  void actor;
+  return null;
+}
+
+async function ensureDbDesignForOrderItem(order, targetItem) {
+  if (targetItem.design_id && !String(targetItem.design_id).startsWith("des-")) {
+    return targetItem.design_id;
+  }
+
+  const { data: designRow, error: designErr } = await supabaseAdmin
+    .from("designs")
+    .insert({
+      customer_id: order.customer_id,
+      product_id: targetItem.product_id,
+      title: `Order ${order.order_number} Proof`,
+      is_saved_for_reorder: true,
+    })
+    .select("id")
+    .single();
+
+  if (designErr || !designRow?.id) {
+    throw createHttpError(
+      `Failed to create design record for proof: ${designErr?.message || "unknown error"}`,
+      500
+    );
+  }
+
+  await supabaseAdmin
+    .from("order_items")
+    .update({ design_id: designRow.id })
+    .eq("id", targetItem.id);
+
+  targetItem.design_id = designRow.id;
+  return designRow.id;
+}
+
+async function unlockProductionJobsInDb(order) {
+  if (!supabaseAdmin || String(order.id).startsWith("ord-")) return;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const now = new Date().toISOString();
+
+  for (const item of order.items || []) {
+    const divSlug =
+      item.pricing_snapshot?.divisionId ||
+      item.configuration_snapshot?.divisionId ||
+      "print";
+    const outputFolder = `${order.order_number || order.id}_${divSlug}_${dateStr}_Output`;
+
+    await supabaseAdmin.from("production_jobs").upsert(
+      {
+        order_id: order.id,
+        order_item_id: item.id,
+        status: "QUEUED",
+        output_folder: outputFolder,
+        files_unlocked: true,
+        unlocked_at: now,
+      },
+      { onConflict: "order_item_id" }
+    );
+  }
+}
+
 /**
  * Admin/Designer creates a new proof revision (v1, v2...) for an order item,
  * marking prior unapproved versions SUPERSEDED without mutating history.
@@ -150,13 +258,31 @@ export async function createProofRevision({
     throw createHttpError("Target order item not found.", 404);
   }
 
-  const { design_id: designId } = getEffectiveItemLinks(targetItem);
-  inMemoryOrderItemDesignLinks.set(targetItem.id, {
-    design_id: designId,
-    approved_design_version_id: null,
-  });
+  const canUseDb =
+    Boolean(supabaseAdmin) &&
+    !String(order.id).startsWith("ord-") &&
+    !String(targetItem.product_id).startsWith("prod-");
 
-  const existingVersions = getVersionsForDesign(designId);
+  const designId = canUseDb
+    ? await ensureDbDesignForOrderItem(order, targetItem)
+    : getEffectiveItemLinks(targetItem).design_id;
+
+  let existingVersions = [];
+  if (canUseDb) {
+    const { data: dbVers } = await supabaseAdmin
+      .from("design_versions")
+      .select("*")
+      .eq("design_id", designId)
+      .order("version_number", { ascending: true });
+    existingVersions = dbVers || [];
+  } else {
+    inMemoryOrderItemDesignLinks.set(targetItem.id, {
+      design_id: designId,
+      approved_design_version_id: null,
+    });
+    existingVersions = getVersionsForDesign(designId);
+  }
+
   if (
     expectedVersionCount !== null &&
     expectedVersionCount !== undefined &&
@@ -176,6 +302,12 @@ export async function createProofRevision({
   for (const prev of existingVersions) {
     if (prev.proof_status !== PROOF_STATUS.APPROVED && prev.proof_status !== PROOF_STATUS.SUPERSEDED) {
       prev.proof_status = PROOF_STATUS.SUPERSEDED;
+      if (canUseDb) {
+        await supabaseAdmin
+          .from("design_versions")
+          .update({ proof_status: PROOF_STATUS.SUPERSEDED })
+          .eq("id", prev.id);
+      }
       await recordProofEvent({
         designVersionId: prev.id,
         orderItemId: targetItem.id,
@@ -217,22 +349,49 @@ export async function createProofRevision({
     layers: [],
   };
 
-  const versionRecord = {
-    id: `dver-${crypto.randomUUID()}`,
-    design_id: designId,
-    order_id: order.id,
-    order_item_id: targetItem.id,
-    version_number: nextVersionNumber,
-    editor_document: doc,
-    preview_file_path: resolvedPreviewPath,
-    content_hash: computeEditorDocumentHash(doc),
-    proof_status: PROOF_STATUS.PENDING_REVIEW,
-    created_by: actor.id,
-    created_at: new Date().toISOString(),
-  };
+  let versionRecord;
+  if (canUseDb) {
+    const { data: insertedVer, error: verErr } = await supabaseAdmin
+      .from("design_versions")
+      .insert({
+        design_id: designId,
+        version_number: nextVersionNumber,
+        editor_document: doc,
+        preview_file_path: resolvedPreviewPath,
+        content_hash: computeEditorDocumentHash(doc),
+        proof_status: PROOF_STATUS.PENDING_REVIEW,
+        created_by: actor.id && !String(actor.id).startsWith("admin") ? actor.id : null,
+      })
+      .select("*")
+      .single();
 
-  existingVersions.push(versionRecord);
-  inMemoryProofVersions.set(designId, existingVersions);
+    if (verErr || !insertedVer) {
+      throw createHttpError(`Failed to persist proof version: ${verErr?.message || "unknown"}`, 500);
+    }
+
+    versionRecord = {
+      ...insertedVer,
+      order_id: order.id,
+      order_item_id: targetItem.id,
+    };
+  } else {
+    versionRecord = {
+      id: `dver-${crypto.randomUUID()}`,
+      design_id: designId,
+      order_id: order.id,
+      order_item_id: targetItem.id,
+      version_number: nextVersionNumber,
+      editor_document: doc,
+      preview_file_path: resolvedPreviewPath,
+      content_hash: computeEditorDocumentHash(doc),
+      proof_status: PROOF_STATUS.PENDING_REVIEW,
+      created_by: actor.id,
+      created_at: new Date().toISOString(),
+    };
+
+    existingVersions.push(versionRecord);
+    inMemoryProofVersions.set(designId, existingVersions);
+  }
 
   await updateOrderItemProofStatus(order.id, targetItem.id, PROOF_STATUS.PENDING_REVIEW, actor);
 
@@ -291,12 +450,12 @@ export async function approveProofVersion({
   actor = null,
 }) {
   const effectiveActor = actor || { id: customerId, role: "customer" };
-  const found = findVersionById(designVersionId);
+  const found = await findVersionRecord(designVersionId, effectiveActor);
   if (!found) {
     throw createHttpError("Proof version not found.", 404);
   }
 
-  const { version, versions } = found;
+  const { version, versions, isDb } = found;
   const order = await getOrderById(version.order_id, effectiveActor);
   assertOrderOwnership(order, effectiveActor);
 
@@ -319,10 +478,25 @@ export async function approveProofVersion({
   }
 
   version.proof_status = PROOF_STATUS.APPROVED;
-  inMemoryOrderItemDesignLinks.set(targetItemId, {
-    design_id: version.design_id,
-    approved_design_version_id: version.id,
-  });
+  if (isDb && supabaseAdmin) {
+    await supabaseAdmin
+      .from("design_versions")
+      .update({ proof_status: PROOF_STATUS.APPROVED })
+      .eq("id", version.id);
+
+    await supabaseAdmin
+      .from("order_items")
+      .update({
+        design_id: version.design_id,
+        approved_design_version_id: version.id,
+      })
+      .eq("id", targetItemId);
+  } else {
+    inMemoryOrderItemDesignLinks.set(targetItemId, {
+      design_id: version.design_id,
+      approved_design_version_id: version.id,
+    });
+  }
 
   const updatedOrder = await updateOrderItemProofStatus(
     order.id,
@@ -348,6 +522,10 @@ export async function approveProofVersion({
   let finalOrder = updatedOrder;
   if (allItemsApproved && updatedOrder.order_status !== ORDER_STATUS.APPROVED) {
     finalOrder = await transitionOrderStatus(order.id, ORDER_STATUS.APPROVED, effectiveActor);
+  }
+
+  if (allItemsApproved && finalOrder.payment_status === PAYMENT_STATUS.PAID) {
+    await unlockProductionJobsInDb(finalOrder);
   }
 
   await recordAuditLog({
@@ -395,12 +573,12 @@ export async function requestProofChanges({
   }
 
   const effectiveActor = actor || { id: customerId, role: "customer" };
-  const found = findVersionById(designVersionId);
+  const found = await findVersionRecord(designVersionId, effectiveActor);
   if (!found) {
     throw createHttpError("Proof version not found.", 404);
   }
 
-  const { version, versions } = found;
+  const { version, versions, isDb } = found;
   const order = await getOrderById(version.order_id, effectiveActor);
   assertOrderOwnership(order, effectiveActor);
 
@@ -419,6 +597,12 @@ export async function requestProofChanges({
   }
 
   version.proof_status = PROOF_STATUS.CHANGES_REQUESTED;
+  if (isDb && supabaseAdmin) {
+    await supabaseAdmin
+      .from("design_versions")
+      .update({ proof_status: PROOF_STATUS.CHANGES_REQUESTED })
+      .eq("id", version.id);
+  }
   const updatedOrder = await updateOrderItemProofStatus(
     order.id,
     targetItemId,
@@ -599,16 +783,36 @@ export async function listOrderProofs(orderId, user) {
   const order = await getOrderById(orderId, user);
   assertOrderOwnership(order, user);
 
-  const items = (order.items || []).map((item) => {
+  const items = [];
+  for (const item of order.items || []) {
     const links = getEffectiveItemLinks(item);
-    const versions = getVersionsForDesign(links.design_id);
-    return {
+    let versions = getVersionsForDesign(links.design_id);
+    if (
+      supabaseAdmin &&
+      !String(order.id).startsWith("ord-") &&
+      item.design_id &&
+      !String(item.design_id).startsWith("des-")
+    ) {
+      const { data: dbVers } = await supabaseAdmin
+        .from("design_versions")
+        .select("*")
+        .eq("design_id", item.design_id)
+        .order("version_number", { ascending: true });
+      if (Array.isArray(dbVers) && dbVers.length > 0) {
+        versions = dbVers.map((v) => ({
+          ...v,
+          order_id: order.id,
+          order_item_id: item.id,
+        }));
+      }
+    }
+    items.push({
       ...item,
       design_id: links.design_id,
       approved_design_version_id: links.approved_design_version_id,
       versions,
-    };
-  });
+    });
+  }
 
   const allVersions = [];
   for (const item of items) {
@@ -632,7 +836,20 @@ export async function listOrderProofs(orderId, user) {
     }
   }
 
-  const proofEvents = inMemoryProofEvents.filter((e) => e.order_id === order.id);
+  let proofEvents = inMemoryProofEvents.filter((e) => e.order_id === order.id);
+  const dbVersionIds = allVersions
+    .map((v) => v.id)
+    .filter((id) => id && !String(id).startsWith("dver-"));
+  if (supabaseAdmin && dbVersionIds.length > 0) {
+    const { data: dbEvents } = await supabaseAdmin
+      .from("proof_events")
+      .select("*")
+      .in("design_version_id", dbVersionIds)
+      .order("created_at", { ascending: true });
+    if (Array.isArray(dbEvents) && dbEvents.length > 0) {
+      proofEvents = dbEvents;
+    }
+  }
   const unapprovedItemIds = items
     .filter((i) => i.proof_status !== PROOF_STATUS.APPROVED || !i.approved_design_version_id)
     .map((i) => i.id);

@@ -16,6 +16,25 @@ import { calculateAuthoritativeQuote, getQuoteSnapshotById } from "./pricingServ
 // In-memory order store for local/offline mode
 const inMemoryOrders = new Map();
 
+export function listInMemoryOrdersRaw() {
+  return Array.from(inMemoryOrders.values()).map(({ order, items }) =>
+    normalizeOrderRecord(order, items)
+  );
+}
+
+export function getInMemoryOrderRaw(orderId) {
+  const entry = inMemoryOrders.get(orderId);
+  return entry ? normalizeOrderRecord(entry.order, entry.items) : null;
+}
+
+export function setInMemoryOrderStatusRaw(orderId, targetOrderStatus) {
+  const entry = inMemoryOrders.get(orderId);
+  if (!entry) return null;
+  entry.order.order_status = targetOrderStatus;
+  entry.order.updated_at = new Date().toISOString();
+  return normalizeOrderRecord(entry.order, entry.items);
+}
+
 function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
