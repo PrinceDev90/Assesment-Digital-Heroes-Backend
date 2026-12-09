@@ -105,8 +105,12 @@ app.use(errorHandler);
 
 warnIfIncompleteEnv();
 
-const server = app.listen(env.port, () => {
-  console.log(`[server] Digital Heroes API listening on http://localhost:${env.port}`);
-});
+let server = null;
+if (!process.env.VERCEL) {
+  server = app.listen(env.port, () => {
+    console.log(`[server] Digital Heroes API listening on http://localhost:${env.port}`);
+  });
+}
 
+export default app;
 export { app, server };
