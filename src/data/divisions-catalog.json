@@ -1,0 +1,315 @@
+[
+  {
+    "id": "labels-stickers",
+    "name": "Labels & Stickers",
+    "shortCode": "LBL",
+    "tagline": "Weatherproof die-cut vinyl, roll labels & industrial decals.",
+    "description": "Parameter-sized adhesive labels with UV-resistant laminates for packaging, machinery, and retail.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 20,
+      "maxWidthMm": 300,
+      "minHeightMm": 20,
+      "maxHeightMm": 300,
+      "defaultWidthMm": 90,
+      "defaultHeightMm": 55,
+      "presets": [
+        { "label": "50 × 50 mm", "widthMm": 50, "heightMm": 50 },
+        { "label": "90 × 55 mm", "widthMm": 90, "heightMm": 55 },
+        { "label": "148 × 105 mm", "widthMm": 148, "heightMm": 105 }
+      ]
+    },
+    "orientations": ["Landscape", "Portrait", "Square"],
+    "materials": [
+      { "id": "matte-vinyl", "name": "Matte Polymeric Vinyl", "multiplier": 1.0, "spec": "100µm outdoor waterproof" },
+      { "id": "gloss-pp", "name": "Gloss Polypropylene", "multiplier": 1.12, "spec": "Tear-resistant roll stock" },
+      { "id": "brushed-silver", "name": "Brushed Metallic PET", "multiplier": 1.35, "spec": "Industrial asset grade" }
+    ],
+    "finishes": [
+      { "id": "kiss-cut", "name": "Kiss-Cut Sheet", "addPerUnit": 0.0 },
+      { "id": "die-cut", "name": "Individual Die-Cut", "addPerUnit": 0.04 },
+      { "id": "matte-lam", "name": "UV Matte Laminate", "addPerUnit": 0.06 }
+    ],
+    "templates": [
+      { "id": "tpl-lbl-product", "name": "Product Jar & Bottle Label", "defaultHeadline": "SINGLE ORIGIN", "defaultSubtext": "250G NET WT" },
+      { "id": "tpl-lbl-asset", "name": "Industrial Asset Tag", "defaultHeadline": "CALIBRATED 2026", "defaultSubtext": "ASSET #0042" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 300,
+      "vectorPreferred": false,
+      "supportsCsvMerge": true
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.04, 0.15],
+      "minFontSizePt": 7,
+      "maxFontSizePt": 48,
+      "defaultFontSizePt": 18,
+      "zones": [
+        { "id": "safe-body", "label": "Main Printable Zone", "editable": true },
+        { "id": "bleed-trim", "label": "3mm Bleed Perimeter", "editable": false }
+      ]
+    }
+  },
+  {
+    "id": "race-event-numbers",
+    "name": "Race & Event Numbers",
+    "shortCode": "RCE",
+    "tagline": "Tear-proof Tyvek bibs with automated CSV variable-data merge.",
+    "description": "High-visibility event bibs and timing-chip numbers with per-row rider/runner name fitting.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 120,
+      "maxWidthMm": 300,
+      "minHeightMm": 100,
+      "maxHeightMm": 240,
+      "defaultWidthMm": 210,
+      "defaultHeightMm": 148,
+      "presets": [
+        { "label": "A5 Standard (210 × 148 mm)", "widthMm": 210, "heightMm": 148 },
+        { "label": "Compact Bib (180 × 130 mm)", "widthMm": 180, "heightMm": 130 },
+        { "label": "Enduro Pro (240 × 170 mm)", "widthMm": 240, "heightMm": 170 }
+      ]
+    },
+    "orientations": ["Landscape", "Portrait"],
+    "materials": [
+      { "id": "tyvek-105", "name": "Dupont Tyvek 105gsm", "multiplier": 1.0, "spec": "Tear-proof & sweat-resistant" },
+      { "id": "pretex-150", "name": "Pretex Synthetic 150gsm", "multiplier": 1.22, "spec": "Heavy-duty alpine grade" }
+    ],
+    "finishes": [
+      { "id": "corner-punch", "name": "4-Corner Pin Punch", "addPerUnit": 0.02 },
+      { "id": "barcoded", "name": "Timing Barcode + Punch", "addPerUnit": 0.08 }
+    ],
+    "templates": [
+      { "id": "tpl-rce-marathon", "name": "Trail & Marathon Bib", "defaultHeadline": "PENNINE 50K", "defaultSubtext": "RUNNER NAME" },
+      { "id": "tpl-rce-tri", "name": "Triathlon Frame & Bib Set", "defaultHeadline": "NORTH TRI 2026", "defaultSubtext": "ATHLETE" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 300,
+      "vectorPreferred": false,
+      "supportsCsvMerge": true
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.05, 0.12],
+      "minFontSizePt": 10,
+      "maxFontSizePt": 72,
+      "defaultFontSizePt": 36,
+      "zones": [
+        { "id": "bib-number", "label": "Bib Number Zone", "editable": true },
+        { "id": "rider-name", "label": "Participant Name Zone", "editable": true },
+        { "id": "pin-holes", "label": "Corner Punch Exclusion", "editable": false }
+      ]
+    }
+  },
+  {
+    "id": "mtb-boards",
+    "name": "MTB Boards",
+    "shortCode": "MTB",
+    "tagline": "Rigid handlebar number plates built for mud, rain & enduro trails.",
+    "description": "Flexible HDPE and rigid polypropylene handlebar boards with cable-tie slots and CSV rider merge.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 150,
+      "maxWidthMm": 320,
+      "minHeightMm": 120,
+      "maxHeightMm": 260,
+      "defaultWidthMm": 200,
+      "defaultHeightMm": 165,
+      "presets": [
+        { "label": "XC Standard (200 × 165 mm)", "widthMm": 200, "heightMm": 165 },
+        { "label": "Downhill Shield (230 × 190 mm)", "widthMm": 230, "heightMm": 190 }
+      ]
+    },
+    "orientations": ["Landscape", "Portrait"],
+    "materials": [
+      { "id": "hdpe-08", "name": "0.8mm Flexible HDPE", "multiplier": 1.0, "spec": "Impact-proof trail polymer" },
+      { "id": "polyprop-12", "name": "1.2mm Rigid Polypropylene", "multiplier": 1.25, "spec": "DH race-spec stiffness" }
+    ],
+    "finishes": [
+      { "id": "zip-slots", "name": "Cable-Tie Slots", "addPerUnit": 0.05 },
+      { "id": "mud-coat", "name": "Anti-Mud Gloss + Slots", "addPerUnit": 0.12 }
+    ],
+    "templates": [
+      { "id": "tpl-mtb-enduro", "name": "Enduro Handlebar Plate", "defaultHeadline": "GRAVITY SERIES", "defaultSubtext": "RIDER #101" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 300,
+      "vectorPreferred": false,
+      "supportsCsvMerge": true
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.05, 0.12],
+      "minFontSizePt": 10,
+      "maxFontSizePt": 68,
+      "defaultFontSizePt": 34,
+      "zones": [
+        { "id": "plate-center", "label": "Number & Rider Zone", "editable": true },
+        { "id": "zip-tie-top", "label": "Cable-Tie Slot Exclusion", "editable": false }
+      ]
+    }
+  },
+  {
+    "id": "stamps",
+    "name": "Stamps",
+    "shortCode": "STM",
+    "tagline": "Precision laser-engraved rubber & self-inking office stamps.",
+    "description": "600 DPI crisp micro-text stamps for packaging, inspection marks, and studio branding.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 15,
+      "maxWidthMm": 120,
+      "minHeightMm": 15,
+      "maxHeightMm": 90,
+      "defaultWidthMm": 58,
+      "defaultHeightMm": 22,
+      "presets": [
+        { "label": "Address (58 × 22 mm)", "widthMm": 58, "heightMm": 22 },
+        { "label": "Square Seal (40 × 40 mm)", "widthMm": 40, "heightMm": 40 },
+        { "label": "Crate Stamp (100 × 60 mm)", "widthMm": 100, "heightMm": 60 }
+      ]
+    },
+    "orientations": ["Landscape", "Square"],
+    "materials": [
+      { "id": "self-inking", "name": "Self-Inking ABS Housing", "multiplier": 1.0, "spec": "5,000+ crisp impressions" },
+      { "id": "beech-wood", "name": "CNC Beechwood Rocker", "multiplier": 1.18, "spec": "Traditional studio mount" }
+    ],
+    "finishes": [
+      { "id": "black-pad", "name": "Archival Black Ink", "addPerUnit": 0.0 },
+      { "id": "red-pad", "name": "Inspection Red Ink", "addPerUnit": 0.35 }
+    ],
+    "templates": [
+      { "id": "tpl-stm-qc", "name": "QA Inspection Mark", "defaultHeadline": "PASSED QC", "defaultSubtext": "BATCH #____" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 600,
+      "vectorPreferred": true,
+      "supportsCsvMerge": false
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.02, 0.18],
+      "minFontSizePt": 6,
+      "maxFontSizePt": 32,
+      "defaultFontSizePt": 14,
+      "zones": [
+        { "id": "die-face", "label": "Engraved Rubber Die Area", "editable": true }
+      ]
+    }
+  },
+  {
+    "id": "trophies",
+    "name": "Trophies",
+    "shortCode": "TRP",
+    "tagline": "Custom-cut acrylic, anodized aluminium & walnut award plaques.",
+    "description": "Event podium trophies and engraved plaques with variable winner/category text.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 60,
+      "maxWidthMm": 280,
+      "minHeightMm": 80,
+      "maxHeightMm": 350,
+      "defaultWidthMm": 140,
+      "defaultHeightMm": 200,
+      "presets": [
+        { "label": "Podium Mini (120 × 160 mm)", "widthMm": 120, "heightMm": 160 },
+        { "label": "Championship (160 × 240 mm)", "widthMm": 160, "heightMm": 240 }
+      ]
+    },
+    "orientations": ["Portrait", "Landscape"],
+    "materials": [
+      { "id": "acrylic-10", "name": "10mm Cast Clear Acrylic", "multiplier": 1.0, "spec": "Flame-polished edges" },
+      { "id": "walnut-alu", "name": "Walnut + Brushed Brass", "multiplier": 1.45, "spec": "Oiled hardwood base" }
+    ],
+    "finishes": [
+      { "id": "uv-print", "name": "Full-Color UV Print", "addPerUnit": 0.6 },
+      { "id": "deep-engrave", "name": "Deep Laser Engrave + Fill", "addPerUnit": 0.95 }
+    ],
+    "templates": [
+      { "id": "tpl-trp-podium", "name": "Podium Winner Plaque", "defaultHeadline": "1ST PLACE", "defaultSubtext": "ELITE CATEGORY" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 300,
+      "vectorPreferred": true,
+      "supportsCsvMerge": true
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.03, 0.2],
+      "minFontSizePt": 9,
+      "maxFontSizePt": 44,
+      "defaultFontSizePt": 20,
+      "zones": [
+        { "id": "faceplate", "label": "Engraving / UV Print Face", "editable": true },
+        { "id": "plinth-mount", "label": "Base Mounting Exclusion", "editable": false }
+      ]
+    }
+  },
+  {
+    "id": "laser-cut-work",
+    "name": "Laser-Cut Work",
+    "shortCode": "LSR",
+    "tagline": "Precision vector-cut birch ply, acrylic signage & stencils.",
+    "description": "Custom dimensional signage, machine panels, and architectural templates cut at 600 DPI vector tolerance.",
+    "allowedUploadFormats": ["PDF", "SVG", "AI", "PNG"],
+    "dimensions": {
+      "unit": "mm",
+      "minWidthMm": 30,
+      "maxWidthMm": 600,
+      "minHeightMm": 30,
+      "maxHeightMm": 400,
+      "defaultWidthMm": 250,
+      "defaultHeightMm": 150,
+      "presets": [
+        { "label": "Studio Sign (250 × 150 mm)", "widthMm": 250, "heightMm": 150 },
+        { "label": "Panel Plate (400 × 250 mm)", "widthMm": 400, "heightMm": 250 }
+      ]
+    },
+    "orientations": ["Landscape", "Portrait", "Square"],
+    "materials": [
+      { "id": "birch-6", "name": "6mm Baltic Birch Ply", "multiplier": 1.0, "spec": "Laser-grade B/BB ply" },
+      { "id": "matte-acrylic-5", "name": "5mm Matte Black Acrylic", "multiplier": 1.32, "spec": "Non-glare architectural" },
+      { "id": "mylar-stencil", "name": "0.5mm Mylar Stencil Film", "multiplier": 0.88, "spec": "Solvent-resistant reusable" }
+    ],
+    "finishes": [
+      { "id": "raw-cut", "name": "Clean Vector Cut", "addPerUnit": 0.0 },
+      { "id": "chamfer-oil", "name": "Sanded + Matte Seal", "addPerUnit": 0.75 }
+    ],
+    "templates": [
+      { "id": "tpl-lsr-sign", "name": "Workshop Wayfinding Sign", "defaultHeadline": "CHECKPOINT 04", "defaultSubtext": "TIMING & TECH" }
+    ],
+    "printSpecs": {
+      "bleedMm": 3,
+      "safeMarginMm": 5,
+      "dpi": 600,
+      "vectorPreferred": true,
+      "supportsCsvMerge": false
+    },
+    "placeholderRules": {
+      "shrinkToFit": true,
+      "trackingRangeEm": [-0.02, 0.22],
+      "minFontSizePt": 10,
+      "maxFontSizePt": 64,
+      "defaultFontSizePt": 26,
+      "zones": [
+        { "id": "cut-sheet", "label": "Vector Cut & Etch Area", "editable": true }
+      ]
+    }
+  }
+]

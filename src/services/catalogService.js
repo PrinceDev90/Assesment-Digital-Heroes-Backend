@@ -8,10 +8,10 @@ import {
 } from "./productConfigEngine.js";
 
 const divisionsSeed = JSON.parse(
-  readFileSync(new URL("../../../frontend/src/data/divisions-catalog.json", import.meta.url), "utf8")
+  readFileSync(new URL("../data/divisions-catalog.json", import.meta.url), "utf8")
 );
 const gallerySeed = JSON.parse(
-  readFileSync(new URL("../../../frontend/src/data/work-gallery.json", import.meta.url), "utf8")
+  readFileSync(new URL("../data/work-gallery.json", import.meta.url), "utf8")
 );
 
 const inMemoryProducts = structuredClone(DEFAULT_PRODUCTS_SEED);
