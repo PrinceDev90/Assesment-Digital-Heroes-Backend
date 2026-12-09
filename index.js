@@ -25,10 +25,9 @@ import paymentRoutes from "./src/routes/payments.js";
 
 const app = express();
 
-const allowedOrigins = String(env.corsOrigin || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+const allowedOrigins = [
+  env.corsOrigin
+];
 
 app.use(securityHeaders);
 app.use(
