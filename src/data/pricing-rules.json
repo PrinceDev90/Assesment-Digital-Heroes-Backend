@@ -1,0 +1,26 @@
+{
+  "currency": "GBP",
+  "currencySymbol": "£",
+  "vatRate": 0.2,
+  "vatLabel": "20% UK VAT",
+  "volumeDiscounts": [
+    { "minQty": 500, "discountRate": 0.25, "label": "25% Volume Tier (500+)" },
+    { "minQty": 250, "discountRate": 0.18, "label": "18% Volume Tier (250+)" },
+    { "minQty": 100, "discountRate": 0.1, "label": "10% Volume Tier (100+)" }
+  ],
+  "divisionRates": {
+    "labels-stickers": { "setupFee": 8.0, "ratePerSqCm": 0.0055, "minUnitPrice": 0.18 },
+    "race-event-numbers": { "setupFee": 12.0, "ratePerSqCm": 0.0042, "minUnitPrice": 0.45 },
+    "mtb-boards": { "setupFee": 15.0, "ratePerSqCm": 0.0068, "minUnitPrice": 0.95 },
+    "stamps": { "setupFee": 10.0, "ratePerSqCm": 0.42, "minUnitPrice": 8.5 },
+    "trophies": { "setupFee": 18.0, "ratePerSqCm": 0.032, "minUnitPrice": 7.5 },
+    "laser-cut-work": { "setupFee": 14.0, "ratePerSqCm": 0.018, "minUnitPrice": 3.2 }
+  },
+  "xeroDefaults": {
+    "type": "ACCREC",
+    "accountCode": "200",
+    "taxType": "OUTPUT2",
+    "lineAmountTypes": "Exclusive",
+    "status": "AUTHORISED"
+  }
+}

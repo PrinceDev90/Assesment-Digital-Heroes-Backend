@@ -1,0 +1,16 @@
+{
+  "datasets": [
+    {
+      "id": "enduro-2026",
+      "name": "Welsh Gravity Enduro — Batch A (8 Riders)",
+      "divisionId": "mtb-boards",
+      "csvText": "bib_number,rider_name,category,team\n101,Liam Vance,Elite Men,Summit Factory\n102,Clara Lindqvist-Thorne,Elite Women,Nordic Trail Co\n103,Samira Patel,Masters 40+,Peak Dirt\n104,Alexandros Papadopoulos-Kerr,Enduro Open,Gravity Works\n105,Theo Mercer,Junior U19,Valley Riders\n106,,Elite Women,Independent\n107,Maya Chen,Veteran 50+,Red Kite MTB\n108,J. O'Connor,Hardtail Open,Steel Frame Club"
+    },
+    {
+      "id": "trail-50k",
+      "name": "Pennine Trail 50K — Bibs Sample (6 Runners)",
+      "divisionId": "race-event-numbers",
+      "csvText": "bib_number,rider_name,category,team\n0401,Hannah Brooks,50K Ultra,Yorkshire Harriers\n0402,Maximilian Von Bergenstein,50K Ultra,Alpine Striders\n0403,Devon Reid,Half Trail,North Fell\n0404,Priya Nair,50K Ultra,City Pace\n0405,Callum Ross,Half Trail,\n0406,Elena Rostova,50K Ultra,Ridge Runners"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { getProductById, getProductBySlug, listProducts } from "./catalogService
 import { validateProductConfiguration } from "./productConfigEngine.js";
 
 const pricingRulesSeed = JSON.parse(
-  readFileSync(new URL("../../../frontend/src/data/pricing-rules.json", import.meta.url), "utf8")
+  readFileSync(new URL("../data/pricing-rules.json", import.meta.url), "utf8")
 );
 
 const QUOTE_EXPIRY_DAYS = 14;
